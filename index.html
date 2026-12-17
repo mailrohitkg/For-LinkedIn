@@ -1,0 +1,1105 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vector Search Interactive LinkedIn Studio</title>
+  <meta property="og:title" content="How Embedding Vectors Are Stored for Fast Search (Interactive Guide)" />
+  <meta property="og:description" content="Interactive visual guide to IVF Voronoi partitioning, HNSW multi-layer graphs, Product Quantization, and RAM+SSD vector database tiers." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #F8FAFC;
+      --card: #FFFFFF;
+      --card-border: #E2E8F0;
+      --border: #CBD5E1;
+      --foreground: #0F172A;
+      --muted-foreground: #475569;
+      --primary: #4F46E5;
+      --primary-foreground: #FFFFFF;
+      --success: #059669;
+      --warning: #D97706;
+      --error: #E11D48;
+      --chart-1: #4F46E5;
+      --chart-2: #0284C7;
+      --chart-3: #059669;
+      --chart-4: #D97706;
+      --chart-5: #9333EA;
+      --chart-6: #E11D48;
+    }
+    html.dark {
+      --background: #0B1120;
+      --card: #111827;
+      --card-border: #1F2937;
+      --border: #334155;
+      --foreground: #F1F5F9;
+      --muted-foreground: #94A3B8;
+      --primary: #6366F1;
+      --primary-foreground: #FFFFFF;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --error: #FB7185;
+      --chart-1: #818CF8;
+      --chart-2: #38BDF8;
+      --chart-3: #34D399;
+      --chart-4: #FBBF24;
+      --chart-5: #C084FC;
+      --chart-6: #FB7185;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-5xl mx-auto px-4 py-5 space-y-4 min-w-0">
+    <!-- Header Bar -->
+    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Interactive Deck</span>
+          <span class="text-xs text-[var(--muted-foreground)] font-mono">6 Slides · LinkedIn Ready</span>
+        </div>
+        <h1 class="text-lg sm:text-xl font-bold tracking-tight mt-1 text-[var(--foreground)]">How Embedding Vectors Are Stored for Fast Search</h1>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs">
+          <button id="tab-deck" class="px-3 py-1.5 rounded-md font-medium transition-colors">Interactive Slides</button>
+          <button id="tab-post" class="px-3 py-1.5 rounded-md font-medium transition-colors">LinkedIn Post &amp; Share</button>
+        </div>
+        <button id="btn-theme" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition-colors">Dark Mode</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: INTERACTIVE SLIDE DECK -->
+    <main id="view-deck" class="space-y-4 min-w-0">
+      <!-- Slide Strip Navigation -->
+      <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 text-xs" id="slide-tabs"></nav>
+
+      <!-- Active Slide Card -->
+      <section class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-6 shadow-sm space-y-4 min-w-0">
+        <!-- Slide Top Header -->
+        <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-[var(--card-border)]">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-2 text-xs">
+              <span id="slide-kicker" class="font-mono font-semibold text-[var(--primary)] uppercase tracking-wider"></span>
+              <span class="text-[var(--muted-foreground)]">·</span>
+              <span id="slide-counter" class="font-mono text-[var(--muted-foreground)]"></span>
+            </div>
+            <h2 id="slide-title" class="text-base sm:text-lg font-bold text-[var(--foreground)]"></h2>
+            <p id="slide-subtitle" class="text-xs sm:text-sm text-[var(--muted-foreground)]"></p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-prev" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition-colors">← Prev</button>
+            <button id="btn-next" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition-opacity">Next →</button>
+          </div>
+        </div>
+
+        <!-- SLIDE 1: HOOK & SCALE EXPLOSION -->
+        <div data-slide="0" class="slide-pane space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 text-xs">
+            <label class="flex items-center gap-3 flex-1 min-w-[220px]">
+              <span class="font-medium text-[var(--foreground)] shrink-0">Vectors in DB:</span>
+              <input id="s1-slider" type="range" min="0" max="5" step="1" value="3" class="accent-[var(--primary)] flex-1" />
+              <span id="s1-count" class="font-mono font-bold text-[var(--primary)] w-16 text-right">10M</span>
+            </label>
+            <span class="text-[var(--muted-foreground)] font-mono">1536-dim float32</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- Flat Scan Card -->
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wide text-[var(--error)]">Brute-Force Flat Scan</span>
+                <span class="font-mono text-xs px-2 py-0.5 rounded border border-[var(--card-border)] text-[var(--muted-foreground)]">O(N)</span>
+              </div>
+              <div id="s1-flat-ms" class="text-2xl sm:text-3xl font-mono font-bold text-[var(--error)]">~380 ms</div>
+              <div class="w-full h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+                <div id="s1-flat-bar" class="h-full rounded-full transition-all duration-300" style="background: var(--error); width: 70%;"></div>
+              </div>
+              <p id="s1-flat-note" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+            </div>
+
+            <!-- Indexed ANN Card -->
+            <div class="rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wide text-[var(--primary)]">Indexed Vector Search (ANN)</span>
+                <span class="font-mono text-xs px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">O(log N)</span>
+              </div>
+              <div id="s1-ann-ms" class="text-2xl sm:text-3xl font-mono font-bold text-[var(--success)]">~3.8 ms</div>
+              <div class="w-full h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+                <div id="s1-ann-bar" class="h-full rounded-full transition-all duration-300" style="background: var(--success); width: 12%;"></div>
+              </div>
+              <p id="s1-ann-note" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3">
+              <div class="font-semibold text-[var(--foreground)] mb-1">1. Partition Space (IVF)</div>
+              <div class="text-[var(--muted-foreground)]">Group nearby vectors into Voronoi buckets so you skip 95%+ of the dataset.</div>
+            </div>
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3">
+              <div class="font-semibold text-[var(--foreground)] mb-1">2. Multi-Layer Graph (HNSW)</div>
+              <div class="text-[var(--muted-foreground)]">Store highway links on upper layers and local neighbors on Layer 0.</div>
+            </div>
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3">
+              <div class="font-semibold text-[var(--foreground)] mb-1">3. Compress Vectors (PQ)</div>
+              <div class="text-[var(--muted-foreground)]">Shrink 6 KB embeddings into 96-byte codes that fit in RAM and score via LUTs.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SLIDE 2: MEMORY FOOTPRINT CALCULATOR -->
+        <div data-slide="1" class="slide-pane hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 text-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-medium text-[var(--muted-foreground)]">Dimensions:</span>
+              <button data-dim="384" class="dim-btn px-2.5 py-1 rounded border font-mono">384</button>
+              <button data-dim="768" class="dim-btn px-2.5 py-1 rounded border font-mono">768</button>
+              <button data-dim="1536" class="dim-btn px-2.5 py-1 rounded border font-mono">1536</button>
+              <button data-dim="3072" class="dim-btn px-2.5 py-1 rounded border font-mono">3072</button>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-medium text-[var(--muted-foreground)]">Count:</span>
+              <button data-cnt="1000000" class="cnt-btn px-2.5 py-1 rounded border font-mono">1M</button>
+              <button data-cnt="10000000" class="cnt-btn px-2.5 py-1 rounded border font-mono">10M</button>
+              <button data-cnt="100000000" class="cnt-btn px-2.5 py-1 rounded border font-mono">100M</button>
+            </div>
+          </div>
+
+          <div class="space-y-3" id="s2-bars"></div>
+
+          <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 text-xs text-[var(--muted-foreground)] leading-relaxed">
+            <strong class="text-[var(--foreground)]">Key takeaway:</strong> Vector search is usually <em>memory-bandwidth bound</em>, not CPU bound. Every byte you shave off stored embeddings directly multiplies how many vectors fit in fast RAM and L3 cache.
+          </div>
+        </div>
+
+        <!-- SLIDE 3: IVF VORONOI INTERACTIVE -->
+        <div data-slide="2" class="slide-pane hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[var(--muted-foreground)] font-medium">Search buckets (nprobe):</span>
+              <button data-nprobe="1" class="nprobe-btn px-2.5 py-1 rounded border font-medium">1 cell</button>
+              <button data-nprobe="2" class="nprobe-btn px-2.5 py-1 rounded border font-medium">2 cells</button>
+              <button data-nprobe="3" class="nprobe-btn px-2.5 py-1 rounded border font-medium">3 cells</button>
+              <button data-nprobe="6" class="nprobe-btn px-2.5 py-1 rounded border font-medium">All (Flat)</button>
+            </div>
+            <div id="ivf-stats" class="font-mono text-xs text-[var(--foreground)]"></div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+            <div class="md:col-span-7 flex flex-col">
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] mb-1.5">
+                <span class="font-semibold text-[var(--foreground)]">Voronoi Space Partitioning</span>
+                <span>Click or drag <strong class="text-[var(--primary)]">Q</strong></span>
+              </div>
+              <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] overflow-hidden">
+                <canvas id="ivf-canvas" class="block w-full cursor-crosshair" style="height: 280px;"></canvas>
+              </div>
+            </div>
+            <div class="md:col-span-5 flex flex-col">
+              <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] mb-1.5">
+                <span class="font-semibold text-[var(--foreground)]">Inverted Posting Lists</span>
+                <span>Centroid → Vector IDs</span>
+              </div>
+              <div id="ivf-lists" class="flex-1 flex flex-col justify-between gap-1.5"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SLIDE 4: HNSW MULTI-LAYER GRAPH -->
+        <div data-slide="3" class="slide-pane hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-1.5">
+              <button id="hnsw-play" class="px-3 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90">▶ Replay Search</button>
+              <button id="hnsw-step" class="px-3 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] font-medium hover:border-[var(--primary)]">Step →</button>
+              <button id="hnsw-reset" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--muted-foreground)] font-medium hover:text-[var(--foreground)]">Reset</button>
+            </div>
+            <span id="hnsw-status" class="font-mono text-xs text-[var(--foreground)]"></span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+            <div class="md:col-span-8 rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2 overflow-x-auto">
+              <svg id="hnsw-svg" viewBox="0 0 510 286" class="w-full h-auto block" style="min-width: 310px;">
+                <defs>
+                  <marker id="hnsw-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--primary)" />
+                  </marker>
+                </defs>
+                <polygon points="88,16 492,16 432,76 28,76" fill="var(--chart-1)" fill-opacity="0.10" stroke="var(--card-border)" stroke-width="1.2" />
+                <text x="12" y="34" font-size="12" font-weight="700" fill="var(--chart-1)">Layer 2</text>
+                <text x="12" y="50" font-size="12" fill="var(--muted-foreground)">Express</text>
+
+                <polygon points="88,108 492,108 432,168 28,168" fill="var(--chart-2)" fill-opacity="0.10" stroke="var(--card-border)" stroke-width="1.2" />
+                <text x="12" y="128" font-size="12" font-weight="700" fill="var(--chart-2)">Layer 1</text>
+                <text x="12" y="144" font-size="12" fill="var(--muted-foreground)">Regional</text>
+
+                <polygon points="88,200 492,200 432,268 28,268" fill="var(--chart-3)" fill-opacity="0.10" stroke="var(--card-border)" stroke-width="1.2" />
+                <text x="12" y="224" font-size="12" font-weight="700" fill="var(--chart-3)">Layer 0</text>
+                <text x="12" y="240" font-size="12" fill="var(--muted-foreground)">All data</text>
+
+                <g id="hnsw-edges"></g>
+                <g id="hnsw-drops"></g>
+                <g id="hnsw-path"></g>
+                <g id="hnsw-nodes"></g>
+              </svg>
+            </div>
+            <div class="md:col-span-4 rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3.5 flex flex-col justify-between gap-3 text-xs">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between border-b border-[var(--card-border)] pb-2">
+                  <span class="font-semibold text-[var(--foreground)]">Stored Node Record</span>
+                  <span id="hnsw-badge" class="font-mono font-bold px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">N10</span>
+                </div>
+                <div class="font-mono space-y-1.5">
+                  <div class="flex justify-between gap-2">
+                    <span class="text-[var(--muted-foreground)]">Vector:</span>
+                    <span id="hnsw-vec" class="text-[var(--foreground)]"></span>
+                  </div>
+                  <div class="p-2 rounded border border-[var(--card-border)] bg-[var(--card)] space-y-1">
+                    <div class="flex justify-between"><span class="font-sans font-semibold" style="color: var(--chart-1);">L2 links:</span><span id="hnsw-l2"></span></div>
+                    <div class="flex justify-between"><span class="font-sans font-semibold" style="color: var(--chart-2);">L1 links:</span><span id="hnsw-l1"></span></div>
+                    <div class="flex justify-between"><span class="font-sans font-semibold" style="color: var(--chart-3);">L0 links:</span><span id="hnsw-l0"></span></div>
+                  </div>
+                </div>
+                <p id="hnsw-explain" class="text-xs text-[var(--muted-foreground)] leading-relaxed"></p>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--card-border)]">
+                Tip: Click any node in the graph to inspect its stored neighbor lists.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SLIDE 5: PRODUCT QUANTIZATION -->
+        <div data-slide="4" class="slide-pane hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-1.5">
+              <button id="pq-btn-store" class="px-3 py-1 rounded border font-medium transition-colors">1. Store (Compress 64×)</button>
+              <button id="pq-btn-search" class="px-3 py-1 rounded border font-medium transition-colors">2. Search (Fast Lookup Table)</button>
+            </div>
+            <span id="pq-caption" class="font-mono text-xs text-[var(--muted-foreground)]"></span>
+          </div>
+
+          <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-2.5 overflow-x-auto">
+            <!-- STORE SVG -->
+            <svg id="pq-svg-store" viewBox="0 0 720 272" class="w-full h-auto block" style="min-width: 500px;">
+              <defs>
+                <marker id="pq-arr1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--muted-foreground)" />
+                </marker>
+                <marker id="pq-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--primary)" />
+                </marker>
+              </defs>
+              <text x="16" y="22" font-size="12" font-weight="700" fill="var(--foreground)">A. Split Full Vector (float32)</text>
+              <text x="278" y="22" font-size="12" font-weight="700" fill="var(--foreground)">B. Snap to Codebooks (256 IDs)</text>
+              <text x="546" y="22" font-size="12" font-weight="700" fill="var(--foreground)">C. Stored PQ Code</text>
+
+              <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+                <rect x="16" y="38" width="194" height="38" rx="6" fill="var(--chart-1)" fill-opacity="0.16" stroke="var(--chart-1)" stroke-width="1.5" />
+                <text x="26" y="54" font-weight="700" fill="var(--chart-1)">Sub 1</text>
+                <text x="26" y="69" fill="var(--foreground)">[0.18, -0.41, 0.72, …]</text>
+
+                <rect x="16" y="88" width="194" height="38" rx="6" fill="var(--chart-2)" fill-opacity="0.16" stroke="var(--chart-2)" stroke-width="1.5" />
+                <text x="26" y="104" font-weight="700" fill="var(--chart-2)">Sub 2</text>
+                <text x="26" y="119" fill="var(--foreground)">[-0.63, 0.09, 0.25, …]</text>
+
+                <rect x="16" y="138" width="194" height="38" rx="6" fill="var(--chart-3)" fill-opacity="0.16" stroke="var(--chart-3)" stroke-width="1.5" />
+                <text x="26" y="154" font-weight="700" fill="var(--chart-3)">Sub 3</text>
+                <text x="26" y="169" fill="var(--foreground)">[0.51, 0.84, -0.19, …]</text>
+
+                <rect x="16" y="188" width="194" height="38" rx="6" fill="var(--chart-4)" fill-opacity="0.16" stroke="var(--chart-4)" stroke-width="1.5" />
+                <text x="26" y="204" font-weight="700" fill="var(--chart-4)">Sub 4</text>
+                <text x="26" y="219" fill="var(--foreground)">[-0.12, -0.33, 0.90, …]</text>
+              </g>
+
+              <line x1="214" y1="57" x2="270" y2="57" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#pq-arr1)" />
+              <line x1="214" y1="107" x2="270" y2="107" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#pq-arr1)" />
+              <line x1="214" y1="157" x2="270" y2="157" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#pq-arr1)" />
+              <line x1="214" y1="207" x2="270" y2="207" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#pq-arr1)" />
+
+              <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+                <rect x="278" y="38" width="198" height="38" rx="6" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.3" />
+                <text x="288" y="61" fill="var(--muted-foreground)">CB1: 0 …</text>
+                <rect x="358" y="45" width="46" height="24" rx="4" fill="var(--chart-1)" />
+                <text x="381" y="61" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">#42</text>
+                <text x="412" y="61" fill="var(--muted-foreground)">… 255</text>
+
+                <rect x="278" y="88" width="198" height="38" rx="6" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.3" />
+                <text x="288" y="111" fill="var(--muted-foreground)">CB2: 0 …</text>
+                <rect x="358" y="95" width="46" height="24" rx="4" fill="var(--chart-2)" />
+                <text x="381" y="111" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">#17</text>
+                <text x="412" y="111" fill="var(--muted-foreground)">… 255</text>
+
+                <rect x="278" y="138" width="198" height="38" rx="6" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.3" />
+                <text x="288" y="161" fill="var(--muted-foreground)">CB3: 0 …</text>
+                <rect x="358" y="145" width="46" height="24" rx="4" fill="var(--chart-3)" />
+                <text x="381" y="161" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">#203</text>
+                <text x="412" y="161" fill="var(--muted-foreground)">… 255</text>
+
+                <rect x="278" y="188" width="198" height="38" rx="6" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.3" />
+                <text x="288" y="211" fill="var(--muted-foreground)">CB4: 0 …</text>
+                <rect x="358" y="195" width="46" height="24" rx="4" fill="var(--chart-4)" />
+                <text x="381" y="211" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">#88</text>
+                <text x="412" y="211" fill="var(--muted-foreground)">… 255</text>
+              </g>
+
+              <path d="M 480 57 C 512 57, 512 118, 540 118" fill="none" stroke="var(--chart-1)" stroke-width="1.8" marker-end="url(#pq-arr-p)" />
+              <path d="M 480 107 C 512 107, 512 126, 540 126" fill="none" stroke="var(--chart-2)" stroke-width="1.8" />
+              <path d="M 480 157 C 512 157, 512 134, 540 134" fill="none" stroke="var(--chart-3)" stroke-width="1.8" />
+              <path d="M 480 207 C 512 207, 512 142, 540 142" fill="none" stroke="var(--chart-4)" stroke-width="1.8" />
+
+              <rect x="546" y="88" width="158" height="90" rx="8" fill="var(--primary)" fill-opacity="0.10" stroke="var(--primary)" stroke-width="1.8" />
+              <text x="625" y="108" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">Only 1 Byte / Sub</text>
+              <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700">
+                <rect x="554" y="118" width="33" height="28" rx="4" fill="var(--chart-1)" />
+                <text x="570.5" y="136" text-anchor="middle" fill="var(--primary-foreground)">42</text>
+                <rect x="591" y="118" width="33" height="28" rx="4" fill="var(--chart-2)" />
+                <text x="607.5" y="136" text-anchor="middle" fill="var(--primary-foreground)">17</text>
+                <rect x="628" y="118" width="35" height="28" rx="4" fill="var(--chart-3)" />
+                <text x="645.5" y="136" text-anchor="middle" fill="var(--primary-foreground)">203</text>
+                <rect x="667" y="118" width="31" height="28" rx="4" fill="var(--chart-4)" />
+                <text x="682.5" y="136" text-anchor="middle" fill="var(--primary-foreground)">88</text>
+              </g>
+              <text x="625" y="166" text-anchor="middle" font-size="12" fill="var(--muted-foreground)">Fits 64× more in RAM</text>
+
+              <rect x="16" y="240" width="688" height="24" rx="5" fill="var(--card)" stroke="var(--card-border)" stroke-width="1" />
+              <rect x="18" y="242" width="18" height="20" rx="3" fill="var(--primary)" />
+              <text x="44" y="256" font-size="12" fill="var(--foreground)">
+                <tspan font-weight="700" fill="var(--primary)">PQ (96 B)</tspan>
+                <tspan fill="var(--muted-foreground)"> vs Full 1536-dim float32 </tspan>
+                <tspan font-weight="600">(6,144 B)</tspan>
+                <tspan fill="var(--muted-foreground)"> — 10M vectors shrink from 61 GB → 0.96 GB!</tspan>
+              </text>
+            </svg>
+
+            <!-- SEARCH SVG -->
+            <svg id="pq-svg-search" viewBox="0 0 720 272" class="w-full h-auto hidden" style="min-width: 500px;">
+              <defs>
+                <marker id="pq-arr2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--primary)" />
+                </marker>
+              </defs>
+              <text x="16" y="22" font-size="12" font-weight="700" fill="var(--foreground)">1. Uncompressed Query Q</text>
+              <text x="220" y="22" font-size="12" font-weight="700" fill="var(--foreground)">2. Precomputed Distance Table (1× per query)</text>
+              <text x="530" y="22" font-size="12" font-weight="700" fill="var(--foreground)">3. Fast Score via Lookups</text>
+
+              <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+                <rect x="16" y="42" width="150" height="36" rx="6" fill="var(--chart-1)" fill-opacity="0.16" stroke="var(--chart-1)" stroke-width="1.5" />
+                <text x="91" y="64" text-anchor="middle" font-weight="700" fill="var(--foreground)">q₁ (exact floats)</text>
+                <rect x="16" y="90" width="150" height="36" rx="6" fill="var(--chart-2)" fill-opacity="0.16" stroke="var(--chart-2)" stroke-width="1.5" />
+                <text x="91" y="112" text-anchor="middle" font-weight="700" fill="var(--foreground)">q₂ (exact floats)</text>
+                <rect x="16" y="138" width="150" height="36" rx="6" fill="var(--chart-3)" fill-opacity="0.16" stroke="var(--chart-3)" stroke-width="1.5" />
+                <text x="91" y="160" text-anchor="middle" font-weight="700" fill="var(--foreground)">q₃ (exact floats)</text>
+                <rect x="16" y="186" width="150" height="36" rx="6" fill="var(--chart-4)" fill-opacity="0.16" stroke="var(--chart-4)" stroke-width="1.5" />
+                <text x="91" y="208" text-anchor="middle" font-weight="700" fill="var(--foreground)">q₄ (exact floats)</text>
+              </g>
+
+              <line x1="170" y1="60" x2="212" y2="60" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#pq-arr2)" />
+              <line x1="170" y1="108" x2="212" y2="108" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#pq-arr2)" />
+              <line x1="170" y1="156" x2="212" y2="156" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#pq-arr2)" />
+              <line x1="170" y1="204" x2="212" y2="204" stroke="var(--primary)" stroke-width="1.5" marker-end="url(#pq-arr2)" />
+
+              <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+                <rect x="220" y="42" width="268" height="36" rx="5" fill="var(--card)" stroke="var(--card-border)" />
+                <text x="230" y="64" fill="var(--muted-foreground)">d(q₁, CB1):</text>
+                <rect x="322" y="47" width="84" height="26" rx="4" fill="var(--chart-1)" />
+                <text x="364" y="64" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">[42]=0.12</text>
+                <text x="414" y="64" fill="var(--muted-foreground)">… 0.89</text>
+
+                <rect x="220" y="90" width="268" height="36" rx="5" fill="var(--card)" stroke="var(--card-border)" />
+                <text x="230" y="112" fill="var(--muted-foreground)">d(q₂, CB2):</text>
+                <rect x="322" y="95" width="84" height="26" rx="4" fill="var(--chart-2)" />
+                <text x="364" y="112" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">[17]=0.05</text>
+                <text x="414" y="112" fill="var(--muted-foreground)">… 0.44</text>
+
+                <rect x="220" y="138" width="268" height="36" rx="5" fill="var(--card)" stroke="var(--card-border)" />
+                <text x="230" y="160" fill="var(--muted-foreground)">d(q₃, CB3):</text>
+                <rect x="322" y="143" width="90" height="26" rx="4" fill="var(--chart-3)" />
+                <text x="367" y="160" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">[203]=0.09</text>
+                <text x="418" y="160" fill="var(--muted-foreground)">… 0.71</text>
+
+                <rect x="220" y="186" width="268" height="36" rx="5" fill="var(--card)" stroke="var(--card-border)" />
+                <text x="230" y="208" fill="var(--muted-foreground)">d(q₄, CB4):</text>
+                <rect x="322" y="191" width="84" height="26" rx="4" fill="var(--chart-4)" />
+                <text x="364" y="208" text-anchor="middle" font-weight="700" fill="var(--primary-foreground)">[88]=0.14</text>
+                <text x="414" y="208" fill="var(--muted-foreground)">… 0.62</text>
+              </g>
+
+              <path d="M 492 60 C 510 60, 510 112, 526 112" fill="none" stroke="var(--chart-1)" stroke-width="1.6" />
+              <path d="M 492 108 C 510 108, 510 122, 526 122" fill="none" stroke="var(--chart-2)" stroke-width="1.6" />
+              <path d="M 492 156 C 510 156, 510 132, 526 132" fill="none" stroke="var(--chart-3)" stroke-width="1.6" />
+              <path d="M 492 204 C 510 204, 510 142, 526 142" fill="none" stroke="var(--chart-4)" stroke-width="1.6" />
+
+              <rect x="530" y="54" width="174" height="156" rx="8" fill="var(--primary)" fill-opacity="0.10" stroke="var(--primary)" stroke-width="1.8" />
+              <text x="617" y="76" text-anchor="middle" font-size="12" font-weight="700" fill="var(--foreground)">Code [42, 17, 203, 88]</text>
+              <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">
+                <text x="546" y="100" fill="var(--chart-1)">  0.12  (LUT[1][42])</text>
+                <text x="546" y="118" fill="var(--chart-2)">+ 0.05  (LUT[2][17])</text>
+                <text x="546" y="136" fill="var(--chart-3)">+ 0.09  (LUT[3][203])</text>
+                <text x="546" y="154" fill="var(--chart-4)">+ 0.14  (LUT[4][88])</text>
+                <line x1="546" y1="164" x2="688" y2="164" stroke="var(--border)" stroke-width="1.2" />
+                <text x="617" y="184" text-anchor="middle" font-weight="700" fill="var(--primary)">dist ≈ 0.40</text>
+                <text x="617" y="201" text-anchor="middle" font-family="system-ui, sans-serif" fill="var(--muted-foreground)">Zero decompression!</text>
+              </g>
+
+              <rect x="16" y="240" width="688" height="24" rx="5" fill="var(--card)" stroke="var(--card-border)" stroke-width="1" />
+              <text x="28" y="256" font-size="12" fill="var(--foreground)">
+                <tspan font-weight="700" fill="var(--primary)">Why it's blazing fast:</tspan>
+                <tspan fill="var(--muted-foreground)"> Scoring each vector only needs M table lookups + additions — easily accelerated with SIMD.</tspan>
+              </text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- SLIDE 6: PRODUCTION TIERS -->
+        <div data-slide="5" class="slide-pane hidden space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[var(--muted-foreground)] font-medium">Dataset scale:</span>
+              <button data-scale="small" class="scale-btn px-2.5 py-1 rounded border font-medium">100K (Pure RAM)</button>
+              <button data-scale="medium" class="scale-btn px-2.5 py-1 rounded border font-medium">10M (RAM + Rerank)</button>
+              <button data-scale="large" class="scale-btn px-2.5 py-1 rounded border font-medium">1B (DiskANN / Hybrid)</button>
+            </div>
+            <span id="tier-summary" class="font-mono text-xs text-[var(--primary)] font-semibold"></span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch text-xs">
+            <div class="sm:col-span-5 rounded-lg border-2 border-[var(--primary)] bg-[var(--background)] p-3.5 flex flex-col justify-between gap-2">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-[var(--foreground)]">Tier 1 · RAM (Hot Index)</span>
+                  <span class="font-mono px-1.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">~100 ns</span>
+                </div>
+                <div id="ram-title" class="font-mono font-bold text-[var(--primary)]"></div>
+                <p id="ram-desc" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+              </div>
+              <div class="pt-2 border-t border-[var(--card-border)] flex items-center justify-between font-mono">
+                <span class="text-[var(--muted-foreground)]">Outputs</span>
+                <span id="ram-out" class="font-semibold text-[var(--foreground)]"></span>
+              </div>
+            </div>
+
+            <div class="sm:col-span-1 flex items-center justify-center text-[var(--primary)] font-bold text-lg">
+              <span class="hidden sm:inline">→</span>
+              <span class="sm:hidden">↓</span>
+            </div>
+
+            <div id="ssd-card" class="sm:col-span-6 rounded-lg border bg-[var(--background)] p-3.5 flex flex-col justify-between gap-2 transition-opacity">
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-[var(--foreground)]">Tier 2 · NVMe SSD (Full Precision)</span>
+                  <span id="ssd-badge" class="font-mono px-1.5 py-0.5 rounded"></span>
+                </div>
+                <div id="ssd-title" class="font-mono font-bold"></div>
+                <p id="ssd-desc" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+              </div>
+              <div class="pt-2 border-t border-[var(--card-border)] flex items-center justify-between font-mono">
+                <span class="text-[var(--muted-foreground)]">Final Output</span>
+                <span id="ssd-out" class="font-semibold text-[var(--foreground)]"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">RAM Needed</span><span id="m-ram" class="font-mono font-bold"></span></div>
+              <div class="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden"><div id="bar-ram" class="h-full rounded-full transition-all duration-300" style="background: var(--chart-1);"></div></div>
+            </div>
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">p95 Latency</span><span id="m-lat" class="font-mono font-bold"></span></div>
+              <div class="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden"><div id="bar-lat" class="h-full rounded-full transition-all duration-300" style="background: var(--chart-2);"></div></div>
+            </div>
+            <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 space-y-1.5">
+              <div class="flex justify-between"><span class="text-[var(--muted-foreground)]">Recall@10</span><span id="m-rec" class="font-mono font-bold"></span></div>
+              <div class="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden"><div id="bar-rec" class="h-full rounded-full transition-all duration-300" style="background: var(--chart-3);"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- VIEW 2: LINKEDIN POST & SHARE STUDIO -->
+    <section id="view-post" class="hidden grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
+      <div class="lg:col-span-7 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-3 min-w-0">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-[var(--foreground)]">Ready-to-Post LinkedIn Caption</h2>
+          <div class="flex items-center gap-2">
+            <button id="btn-copy-post" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 transition-opacity">Copy Caption</button>
+            <a id="btn-share-li" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] text-xs font-medium hover:border-[var(--primary)] transition-colors">Open LinkedIn Composer ↗</a>
+          </div>
+        </div>
+        <textarea id="li-caption" rows="15" class="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] p-3 text-xs sm:text-sm leading-relaxed font-sans focus:outline-none focus:border-[var(--primary)]">How do vector databases search 100M+ embeddings in a few milliseconds?
+
+If you just store 1536-dim float32 embeddings in an array, every search scans 100% of your data—and 10M vectors alone eat ~61 GB of RAM.
+
+Swipe through these 6 visual slides to see the 3 storage tricks behind modern vector search (FAISS, HNSW, Qdrant, Milvus, pgvector, DiskANN):
+
+1️⃣ Space Partitioning (IVF)
+Cluster vectors into Voronoi cells and store an inverted posting list per centroid. At query time, only scan the closest nprobe buckets—skipping 90%+ of vectors.
+
+2️⃣ Multi-Layer Proximity Graphs (HNSW)
+Store each vector with compact neighbor lists across stacked layers. Express highways on Layer 2 jump across the space in O(log N) hops before dropping to Layer 0 for exact local neighbors.
+
+3️⃣ Vector Compression (Product Quantization)
+Slice vectors into sub-vectors and replace each slice with a 1-byte codebook ID (up to 64× smaller). Score candidates via fast lookup tables—zero decompression needed.
+
+4️⃣ Two-Stage RAM + NVMe SSD Tiers
+Keep compact indexes & PQ codes in RAM to shortlist Top-100 candidates, then fetch full float32 vectors from NVMe SSD only for those 100 to compute exact final rankings.
+
+Which index setup are you running in production right now—HNSW, IVF-PQ, or DiskANN? 👇
+
+#AI #VectorDatabase #MachineLearning #SystemDesign #RAG #Embeddings #SoftwareEngineering</textarea>
+        <div id="copy-feedback" class="text-xs text-[var(--success)] font-medium min-h-[16px]"></div>
+      </div>
+
+      <div class="lg:col-span-5 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 sm:p-5 space-y-4 min-w-0 text-xs">
+        <div class="space-y-1">
+          <h2 class="text-sm font-bold text-[var(--foreground)]">How to Publish as an Interactive LinkedIn Carousel</h2>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">LinkedIn doesn't execute HTML/JS inside the feed, so the highest-engagement workflow pairs a <strong>swipeable PDF document carousel</strong> in the post with a <strong>live interactive playground link</strong> in the first comment.</p>
+        </div>
+
+        <ol class="space-y-2.5 text-[var(--foreground)]">
+          <li class="flex gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold flex items-center justify-center shrink-0">1</span>
+            <div><strong>Click "Start a post" on LinkedIn</strong> and paste the caption on the left (or click <em>Open LinkedIn Composer</em>).</div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold flex items-center justify-center shrink-0">2</span>
+            <div><strong>Click the Document (📄) icon</strong> and upload the generated <code class="font-mono text-[var(--primary)]">vector_search_linkedin_carousel.pdf</code> (6 crisp 1080×1350 4:5 portrait slides). LinkedIn turns it into a swipeable carousel automatically!</div>
+          </li>
+          <li class="flex gap-2.5">
+            <span class="w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-bold flex items-center justify-center shrink-0">3</span>
+            <div><strong>Optional — Drop the live interactive app in Comment #1:</strong> Host the generated <code class="font-mono text-[var(--primary)]">index.html</code> on GitHub Pages, Vercel, or Netlify so readers can drag Query Q and step through HNSW themselves.</div>
+          </li>
+        </ol>
+
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)]">Included LinkedIn Specs</div>
+          <div class="grid grid-cols-2 gap-1.5 font-mono text-[var(--muted-foreground)]">
+            <span>Format:</span><span class="text-[var(--foreground)]">6-page PDF + PNGs</span>
+            <span>Aspect Ratio:</span><span class="text-[var(--foreground)]">4:5 (1080×1350)</span>
+            <span>Feed Behavior:</span><span class="text-[var(--foreground)]">Swipeable Carousel</span>
+            <span>Web App:</span><span class="text-[var(--foreground)]">Zero-dep HTML</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ---------- TOP TABS ----------
+    const tabDeck = document.getElementById('tab-deck');
+    const tabPost = document.getElementById('tab-post');
+    const viewDeck = document.getElementById('view-deck');
+    const viewPost = document.getElementById('view-post');
+
+    function setMainTab(which) {
+      const isDeck = which === 'deck';
+      viewDeck.classList.toggle('hidden', !isDeck);
+      viewPost.classList.toggle('hidden', isDeck);
+      viewPost.classList.toggle('grid', !isDeck);
+      const act = 'px-3 py-1.5 rounded-md font-medium transition-colors bg-[var(--primary)] text-[var(--primary-foreground)]';
+      const idle = 'px-3 py-1.5 rounded-md font-medium transition-colors text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      tabDeck.className = isDeck ? act : idle;
+      tabPost.className = !isDeck ? act : idle;
+      if (isDeck && currentSlide === 2) requestAnimationFrame(drawIvf);
+    }
+    tabDeck.addEventListener('click', () => setMainTab('deck'));
+    tabPost.addEventListener('click', () => setMainTab('post'));
+
+    // ---------- SLIDE METADATA & NAVIGATION ----------
+    const slidesMeta = [
+      { tab: '1. Why Index?', kicker: 'Slide 1 · The Bottleneck', title: 'Why Brute-Force Vector Search Hits a Wall', subtitle: 'Drag the dataset size slider to compare naive O(N) scanning against O(log N) indexed search.' },
+      { tab: '2. RAM Math', kicker: 'Slide 2 · Memory Budget', title: 'Why Embeddings Eat So Much RAM', subtitle: 'Explore how vector dimensions and quantization change your memory footprint.' },
+      { tab: '3. IVF Cells', kicker: 'Slide 3 · Space Partitioning', title: 'Trick #1: Inverted File Index (IVF)', subtitle: 'Partition space into Voronoi cells and store posting lists so queries skip 90%+ of vectors.' },
+      { tab: '4. HNSW Graph', kicker: 'Slide 4 · Proximity Graph', title: 'Trick #2: HNSW Multi-Layer Graph', subtitle: 'Express highway links on top layers narrow the search before dropping down to Layer 0.' },
+      { tab: '5. PQ Codes', kicker: 'Slide 5 · Compression', title: 'Trick #3: Product Quantization (PQ)', subtitle: 'Compress 6 KB float vectors into compact 1-byte codebook IDs and score via fast lookup tables.' },
+      { tab: '6. RAM + SSD', kicker: 'Slide 6 · Production Architecture', title: 'Putting It Together: Two-Stage RAM + NVMe SSD', subtitle: 'See how real databases combine compressed RAM indexes with exact SSD reranking across scales.' }
+    ];
+
+    let currentSlide = 0;
+    const slideTabsEl = document.getElementById('slide-tabs');
+    const slidePanes = Array.from(document.querySelectorAll('.slide-pane'));
+
+    function goSlide(idx) {
+      currentSlide = (idx + slidesMeta.length) % slidesMeta.length;
+      const m = slidesMeta[currentSlide];
+      document.getElementById('slide-kicker').textContent = m.kicker;
+      document.getElementById('slide-counter').textContent = `${currentSlide + 1} / ${slidesMeta.length}`;
+      document.getElementById('slide-title').textContent = m.title;
+      document.getElementById('slide-subtitle').textContent = m.subtitle;
+
+      slidePanes.forEach((p, i) => p.classList.toggle('hidden', i !== currentSlide));
+      slideTabsEl.innerHTML = slidesMeta.map((s, i) => `
+        <button data-go="${i}" class="px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors shrink-0 ${
+          i === currentSlide
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)] hover:border-[var(--primary)]'
+        }">${s.tab}</button>
+      `).join('');
+
+      slideTabsEl.querySelectorAll('button').forEach(b => {
+        b.addEventListener('click', () => goSlide(Number(b.dataset.go)));
+      });
+
+      if (currentSlide === 2) requestAnimationFrame(drawIvf);
+    }
+
+    document.getElementById('btn-prev').addEventListener('click', () => goSlide(currentSlide - 1));
+    document.getElementById('btn-next').addEventListener('click', () => goSlide(currentSlide + 1));
+    window.addEventListener('keydown', e => {
+      if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowRight') goSlide(currentSlide + 1);
+      if (e.key === 'ArrowLeft') goSlide(currentSlide - 1);
+    });
+
+    // ---------- SLIDE 1: SCALE COMPARISON ----------
+    const s1Points = [
+      { label: '10K',  flat: '~0.4 ms',   flatPct: 4,   ann: '~0.3 ms', annPct: 4,  fNote: 'At 10K vectors, brute-force flat scan fits in L3 cache and is already blazing fast.', aNote: 'At tiny scale, simple flat scan is actually preferred—no index overhead needed.' },
+      { label: '100K', flat: '~4 ms',     flatPct: 12,  ann: '~1.2 ms', annPct: 8,  fNote: 'Still usable for low QPS, but consumes heavy CPU bandwidth under concurrent traffic.', aNote: 'In-RAM HNSW answers in ~1 ms while supporting 10× higher queries per second.' },
+      { label: '1M',   flat: '~40 ms',    flatPct: 34,  ann: '~2.1 ms', annPct: 12, fNote: 'Scans 6.1 GB of floats per single query—latency spikes quickly under load.', aNote: 'HNSW touches <0.5% of nodes to achieve 98%+ recall in ~2 ms.' },
+      { label: '10M',  flat: '~380 ms',   flatPct: 68,  ann: '~3.8 ms', annPct: 16, fNote: 'Requires ~61 GB RAM and scans every vector linearly on each request.', aNote: 'HNSW + PQ in RAM + SSD rerank cuts RAM ~20× and stays under 4 ms.' },
+      { label: '100M', flat: '~3,900 ms', flatPct: 90,  ann: '~6.2 ms', annPct: 22, fNote: 'Over 600 GB of raw floats—completely impractical for real-time search.', aNote: 'IVF-PQ or DiskANN prunes >99.9% of comparisons automatically.' },
+      { label: '1B',   flat: '~40,000 ms',flatPct: 100, ann: '~9.0 ms', annPct: 28, fNote: '6.1 TB of raw float32 vectors! 40 seconds per query without indexing.', aNote: 'DiskANN / Vamana keeps ~96 GB of PQ codes in RAM and walks SSD graph pages.' }
+    ];
+    const s1Slider = document.getElementById('s1-slider');
+    function renderS1() {
+      const d = s1Points[Number(s1Slider.value)];
+      document.getElementById('s1-count').textContent = d.label;
+      document.getElementById('s1-flat-ms').textContent = d.flat;
+      document.getElementById('s1-flat-bar').style.width = d.flatPct + '%';
+      document.getElementById('s1-flat-note').textContent = d.fNote;
+      document.getElementById('s1-ann-ms').textContent = d.ann;
+      document.getElementById('s1-ann-bar').style.width = d.annPct + '%';
+      document.getElementById('s1-ann-note').textContent = d.aNote;
+    }
+    s1Slider.addEventListener('input', renderS1);
+    renderS1();
+
+    // ---------- SLIDE 2: MEMORY CALCULATOR ----------
+    let s2Dim = 1536, s2Cnt = 10000000;
+    function fmtBytes(bytes) {
+      if (bytes >= 1e12) return (bytes / 1e12).toFixed(2) + ' TB';
+      if (bytes >= 1e9)  return (bytes / 1e9).toFixed(2) + ' GB';
+      return (bytes / 1e6).toFixed(0) + ' MB';
+    }
+    function renderS2() {
+      document.querySelectorAll('.dim-btn').forEach(b => {
+        const act = Number(b.dataset.dim) === s2Dim;
+        b.className = act ? 'dim-btn px-2.5 py-1 rounded border font-mono bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'dim-btn px-2.5 py-1 rounded border font-mono bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]';
+      });
+      document.querySelectorAll('.cnt-btn').forEach(b => {
+        const act = Number(b.dataset.cnt) === s2Cnt;
+        b.className = act ? 'cnt-btn px-2.5 py-1 rounded border font-mono bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'cnt-btn px-2.5 py-1 rounded border font-mono bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]';
+      });
+
+      const raw = s2Cnt * s2Dim * 4;
+      const fp16 = s2Cnt * s2Dim * 2;
+      const sq8 = s2Cnt * s2Dim * 1;
+      const pq = s2Cnt * Math.max(16, Math.round(s2Dim / 16)); // ~64x compression (1 byte per 16 dims)
+      const binary = s2Cnt * (s2Dim / 8);
+
+      const rows = [
+        { name: 'Raw float32 (4 bytes/dim)', bytes: raw, ratio: '1× baseline', color: 'var(--error)', pct: 100 },
+        { name: 'float16 / bfloat16 (2 bytes/dim)', bytes: fp16, ratio: '2× smaller', color: 'var(--warning)', pct: 50 },
+        { name: 'Scalar Quantization int8 (1 byte/dim)', bytes: sq8, ratio: '4× smaller', color: 'var(--chart-2)', pct: 25 },
+        { name: 'Binary Quantization (1 bit/dim)', bytes: binary, ratio: '32× smaller', color: 'var(--chart-3)', pct: 8 },
+        { name: 'Product Quantization (PQ 1 byte / 16 dims)', bytes: pq, ratio: '64× smaller', color: 'var(--primary)', pct: 4 }
+      ];
+
+      document.getElementById('s2-bars').innerHTML = rows.map(r => `
+        <div class="rounded-lg border border-[var(--card-border)] bg-[var(--background)] p-3 space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-medium text-[var(--foreground)]">${r.name}</span>
+            <div class="flex items-center gap-2 font-mono">
+              <span class="text-[var(--muted-foreground)]">${r.ratio}</span>
+              <span class="font-bold text-[var(--foreground)] min-w-[74px] text-right">${fmtBytes(r.bytes)}</span>
+            </div>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300" style="width:${r.pct}%; background:${r.color};"></div>
+          </div>
+        </div>
+      `).join('');
+    }
+    document.querySelectorAll('.dim-btn').forEach(b => b.addEventListener('click', () => { s2Dim = Number(b.dataset.dim); renderS2(); }));
+    document.querySelectorAll('.cnt-btn').forEach(b => b.addEventListener('click', () => { s2Cnt = Number(b.dataset.cnt); renderS2(); }));
+    renderS2();
+
+    // ---------- SLIDE 3: IVF VORONOI ----------
+    const ivfCanvas = document.getElementById('ivf-canvas');
+    const ivfCtx = ivfCanvas.getContext('2d');
+    const ivfListsEl = document.getElementById('ivf-lists');
+    const ivfStatsEl = document.getElementById('ivf-stats');
+    const nprobeBtns = Array.from(document.querySelectorAll('.nprobe-btn'));
+
+    const centroids = [
+      { id: 0, label: 'C0', x: 0.21, y: 0.24, colorVar: '--chart-1' },
+      { id: 1, label: 'C1', x: 0.54, y: 0.20, colorVar: '--chart-2' },
+      { id: 2, label: 'C2', x: 0.83, y: 0.28, colorVar: '--chart-3' },
+      { id: 3, label: 'C3', x: 0.24, y: 0.74, colorVar: '--chart-4' },
+      { id: 4, label: 'C4', x: 0.56, y: 0.72, colorVar: '--chart-5' },
+      { id: 5, label: 'C5', x: 0.84, y: 0.76, colorVar: '--chart-6' }
+    ];
+    let seed = 42;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+    const vectors = [];
+    let vid = 1;
+    for (const c of centroids) {
+      const count = 8 + (c.id % 3) * 2;
+      for (let i = 0; i < count; i++) {
+        const a = rand() * Math.PI * 2, r = 0.03 + rand() * 0.13;
+        vectors.push({ id: vid++, x: Math.min(0.95, Math.max(0.05, c.x + Math.cos(a) * r)), y: Math.min(0.93, Math.max(0.07, c.y + Math.sin(a) * r)), cluster: 0 });
+      }
+    }
+    for (const v of vectors) {
+      let best = 0, bestD = Infinity;
+      for (const c of centroids) {
+        const d = (v.x - c.x) ** 2 + (v.y - c.y) ** 2;
+        if (d < bestD) { bestD = d; best = c.id; }
+      }
+      v.cluster = best;
+    }
+    const buckets = centroids.map(c => vectors.filter(v => v.cluster === c.id));
+    let query = { x: 0.43, y: 0.44 }, nprobe = 2, dragging = false;
+
+    const getVar = (v, fb) => getComputedStyle(document.documentElement).getPropertyValue(v).trim() || fb;
+    function withAlpha(color, alpha) {
+      ivfCtx.save(); ivfCtx.fillStyle = color; const res = ivfCtx.fillStyle; ivfCtx.restore();
+      if (res.startsWith('#')) {
+        const h = res.slice(1);
+        return `rgba(${parseInt(h.slice(0,2),16)},${parseInt(h.slice(2,4),16)},${parseInt(h.slice(4,6),16)},${alpha})`;
+      }
+      if (res.startsWith('rgb(')) return res.replace('rgb(', 'rgba(').replace(')', `,${alpha})`);
+      return color;
+    }
+    function voronoiPoly(idx, w, h) {
+      const s = centroids[idx], sx = s.x * w, sy = s.y * h;
+      let poly = [{x:0,y:0},{x:w,y:0},{x:w,y:h},{x:0,y:h}];
+      for (let j = 0; j < centroids.length; j++) {
+        if (j === idx) continue;
+        const o = centroids[j], ox = o.x * w, oy = o.y * h;
+        const mx = (sx + ox) / 2, my = (sy + oy) / 2, nx = ox - sx, ny = oy - sy;
+        const next = [];
+        for (let k = 0; k < poly.length; k++) {
+          const a = poly[k], b = poly[(k + 1) % poly.length];
+          const da = (a.x - mx) * nx + (a.y - my) * ny, db = (b.x - mx) * nx + (b.y - my) * ny;
+          if (da <= 0 && db <= 0) next.push(b);
+          else if (da <= 0 && db > 0) { const t = da / (da - db); next.push({x:a.x+t*(b.x-a.x), y:a.y+t*(b.y-a.y)}); }
+          else if (da > 0 && db <= 0) { const t = da / (da - db); next.push({x:a.x+t*(b.x-a.x), y:a.y+t*(b.y-a.y)}); next.push(b); }
+        }
+        poly = next;
+      }
+      return poly;
+    }
+    function drawIvf() {
+      const rect = ivfCanvas.getBoundingClientRect();
+      if (!rect.width) return;
+      const dpr = window.devicePixelRatio || 1, w = rect.width, h = 280;
+      ivfCanvas.width = Math.round(w * dpr); ivfCanvas.height = Math.round(h * dpr);
+      ivfCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const fg = getVar('--foreground', '#e2e8f0'), muted = getVar('--muted-foreground', '#94a3b8');
+      const border = getVar('--border', '#334155'), primary = getVar('--primary', '#3b82f6'), bg = getVar('--background', '#0f172a');
+      const isLight = document.documentElement.classList.contains('light');
+      ivfCtx.clearRect(0, 0, w, h);
+
+      const ranked = centroids.map(c => ({ ...c, dist: Math.hypot(c.x - query.x, c.y - query.y) })).sort((a, b) => a.dist - b.dist);
+      const scanned = new Set(ranked.slice(0, nprobe).map(c => c.id));
+      let trueBest = null, trueD = Infinity, foundBest = null, foundD = Infinity, scannedCount = 0;
+      for (const v of vectors) {
+        const d = Math.hypot(v.x - query.x, v.y - query.y);
+        if (d < trueD) { trueD = d; trueBest = v; }
+        if (scanned.has(v.cluster)) { scannedCount++; if (d < foundD) { foundD = d; foundBest = v; } }
+      }
+
+      for (let i = 0; i < centroids.length; i++) {
+        const c = centroids[i], col = getVar(c.colorVar, primary), poly = voronoiPoly(i, w, h), act = scanned.has(c.id);
+        if (!poly.length) continue;
+        ivfCtx.beginPath(); ivfCtx.moveTo(poly[0].x, poly[0].y);
+        for (let k = 1; k < poly.length; k++) ivfCtx.lineTo(poly[k].x, poly[k].y);
+        ivfCtx.closePath();
+        ivfCtx.fillStyle = withAlpha(col, act ? (isLight ? 0.16 : 0.22) : 0.035);
+        ivfCtx.fill();
+        ivfCtx.strokeStyle = act ? withAlpha(col, 0.78) : withAlpha(border, 0.85);
+        ivfCtx.lineWidth = act ? 1.5 : 1;
+        ivfCtx.setLineDash(act ? [] : [4, 4]); ivfCtx.stroke(); ivfCtx.setLineDash([]);
+      }
+
+      const qx = query.x * w, qy = query.y * h;
+      for (const c of ranked.slice(0, nprobe)) {
+        ivfCtx.beginPath(); ivfCtx.moveTo(qx, qy); ivfCtx.lineTo(c.x * w, c.y * h);
+        ivfCtx.strokeStyle = withAlpha(primary, 0.35); ivfCtx.lineWidth = 1.25;
+        ivfCtx.setLineDash([3, 3]); ivfCtx.stroke(); ivfCtx.setLineDash([]);
+      }
+      for (const v of vectors) {
+        const act = scanned.has(v.cluster), col = getVar(centroids[v.cluster].colorVar, primary);
+        ivfCtx.beginPath(); ivfCtx.arc(v.x * w, v.y * h, act ? 3.8 : 2.7, 0, Math.PI * 2);
+        ivfCtx.fillStyle = act ? col : withAlpha(muted, 0.35); ivfCtx.fill();
+      }
+      if (foundBest) {
+        const fx = foundBest.x * w, fy = foundBest.y * h;
+        ivfCtx.beginPath(); ivfCtx.moveTo(qx, qy); ivfCtx.lineTo(fx, fy);
+        ivfCtx.strokeStyle = primary; ivfCtx.lineWidth = 2; ivfCtx.stroke();
+        ivfCtx.beginPath(); ivfCtx.arc(fx, fy, 8, 0, Math.PI * 2);
+        ivfCtx.strokeStyle = primary; ivfCtx.lineWidth = 2; ivfCtx.stroke();
+      }
+      for (const c of centroids) {
+        const cx = c.x * w, cy = c.y * h, act = scanned.has(c.id), col = getVar(c.colorVar, primary), r = act ? 7 : 5.5;
+        ivfCtx.save(); ivfCtx.translate(cx, cy); ivfCtx.rotate(Math.PI / 4);
+        ivfCtx.fillStyle = act ? col : withAlpha(muted, 0.55); ivfCtx.strokeStyle = bg; ivfCtx.lineWidth = 1.5;
+        ivfCtx.fillRect(-r/2, -r/2, r, r); ivfCtx.strokeRect(-r/2, -r/2, r, r); ivfCtx.restore();
+        ivfCtx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ivfCtx.fillStyle = act ? fg : muted; ivfCtx.textAlign = 'center'; ivfCtx.fillText(c.label, cx, cy - 10);
+      }
+      ivfCtx.beginPath(); ivfCtx.arc(qx, qy, 9.5, 0, Math.PI * 2);
+      ivfCtx.fillStyle = primary; ivfCtx.fill(); ivfCtx.strokeStyle = bg; ivfCtx.lineWidth = 2; ivfCtx.stroke();
+      ivfCtx.font = '700 12px system-ui, sans-serif'; ivfCtx.fillStyle = getVar('--primary-foreground', '#fff');
+      ivfCtx.textAlign = 'center'; ivfCtx.textBaseline = 'middle'; ivfCtx.fillText('Q', qx, qy + 0.5); ivfCtx.textBaseline = 'alphabetic';
+
+      const pct = Math.round((scannedCount / vectors.length) * 100);
+      const hit = foundBest && trueBest && foundBest.id === trueBest.id ? 'Exact NN hit' : 'Approx NN';
+      ivfStatsEl.innerHTML = `Scanned <strong class="text-[var(--primary)]">${scannedCount}/${vectors.length}</strong> (${pct}%) · <span class="text-[var(--muted-foreground)]">${hit}</span>`;
+
+      ivfListsEl.innerHTML = centroids.map(c => {
+        const act = scanned.has(c.id), list = buckets[c.id];
+        const preview = list.slice(0, 3).map(v => `v${v.id}`).join(', ');
+        return `
+          <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border text-xs transition-colors ${
+            act ? 'bg-[var(--background)] border-[var(--primary)] text-[var(--foreground)]' : 'bg-transparent border-[var(--card-border)] text-[var(--muted-foreground)] opacity-60'
+          }">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background: var(${c.colorVar});"></span>
+              <span class="font-mono font-bold shrink-0">${c.label}</span>
+              <span class="font-mono text-[var(--muted-foreground)] truncate">[${preview}, +${list.length - 3}]</span>
+            </div>
+            <span class="font-mono px-1.5 py-0.5 rounded shrink-0 ${act ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold' : ''}">${act ? 'SCAN' : 'SKIP'}</span>
+          </div>`;
+      }).join('');
+    }
+    function updateNprobeBtns() {
+      nprobeBtns.forEach(b => {
+        const act = Number(b.dataset.nprobe) === nprobe;
+        b.className = act ? 'nprobe-btn px-2.5 py-1 rounded border font-medium bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'nprobe-btn px-2.5 py-1 rounded border font-medium bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]';
+      });
+    }
+    nprobeBtns.forEach(b => b.addEventListener('click', () => { nprobe = Number(b.dataset.nprobe); updateNprobeBtns(); drawIvf(); }));
+    function moveQ(e) {
+      const r = ivfCanvas.getBoundingClientRect();
+      query.x = Math.min(0.95, Math.max(0.05, (e.clientX - r.left) / r.width));
+      query.y = Math.min(0.93, Math.max(0.07, (e.clientY - r.top) / r.height));
+      drawIvf();
+    }
+    ivfCanvas.addEventListener('pointerdown', e => { dragging = true; ivfCanvas.setPointerCapture(e.pointerId); moveQ(e); });
+    ivfCanvas.addEventListener('pointermove', e => { if (dragging) moveQ(e); });
+    ivfCanvas.addEventListener('pointerup', () => { dragging = false; });
+    updateNprobeBtns();
+
+    // ---------- SLIDE 4: HNSW ----------
+    function project(u, v, layer) {
+      const y0 = layer === 2 ? 16 : layer === 1 ? 108 : 200;
+      const H = layer === 0 ? 68 : 60;
+      return { x: Math.round(88 + u * 380 - v * 54), y: Math.round(y0 + 10 + v * (H - 18)) };
+    }
+    const hNodes = {
+      N0:  { u: 0.09, v: 0.50, maxL: 2, vec: '[0.14, -0.72, …]', l2: ['N4'],       l1: ['N2', 'N4'],       l0: ['N1', 'N2', 'N3'] },
+      N1:  { u: 0.17, v: 0.22, maxL: 0, vec: '[0.22, -0.61, …]', l2: [],           l1: [],                 l0: ['N0', 'N2', 'N5'] },
+      N2:  { u: 0.29, v: 0.68, maxL: 1, vec: '[0.35, -0.40, …]', l2: [],           l1: ['N0', 'N4', 'N6'], l0: ['N0', 'N1', 'N3', 'N6'] },
+      N3:  { u: 0.25, v: 0.88, maxL: 0, vec: '[0.31, -0.35, …]', l2: [],           l1: [],                 l0: ['N0', 'N2', 'N6'] },
+      N4:  { u: 0.48, v: 0.44, maxL: 2, vec: '[0.54, -0.11, …]', l2: ['N0', 'N9'], l1: ['N0', 'N2', 'N7'], l0: ['N2', 'N5', 'N7'] },
+      N5:  { u: 0.43, v: 0.14, maxL: 0, vec: '[0.48, -0.20, …]', l2: [],           l1: [],                 l0: ['N1', 'N4', 'N7'] },
+      N6:  { u: 0.36, v: 0.80, maxL: 1, vec: '[0.41,  0.12, …]', l2: [],           l1: ['N2', 'N7', 'N8'], l0: ['N2', 'N3', 'N7', 'N8'] },
+      N7:  { u: 0.62, v: 0.48, maxL: 1, vec: '[0.68,  0.29, …]', l2: [],           l1: ['N4', 'N6', 'N9'], l0: ['N4', 'N5', 'N6', 'N8', 'N10'] },
+      N8:  { u: 0.88, v: 0.76, maxL: 1, vec: '[0.84,  0.48, …]', l2: [],           l1: ['N6', 'N9'],       l0: ['N6', 'N7', 'N10', 'N11'] },
+      N9:  { u: 0.92, v: 0.22, maxL: 2, vec: '[0.93,  0.18, …]', l2: ['N4'],       l1: ['N7', 'N8'],       l0: ['N7', 'N11'] },
+      N10: { u: 0.74, v: 0.76, maxL: 0, vec: '[0.67,  0.55, …]', l2: [],           l1: [],                 l0: ['N6', 'N7', 'N8'] },
+      N11: { u: 0.95, v: 0.56, maxL: 0, vec: '[0.95,  0.64, …]', l2: [],           l1: [],                 l0: ['N8', 'N9'] }
+    };
+    const hQueryPos = project(0.79, 0.82, 0);
+    const hTrace = [
+      { node: 'N0',  layer: 2, status: 'Entry Point N0 (Layer 2)', explain: 'Search enters at top-layer node N0. Layer 2 holds sparse long-range highway edges.' },
+      { node: 'N4',  layer: 2, from: { node: 'N0', layer: 2 }, status: 'L2 Express Hop: N0 → N4', explain: 'Greedy step leaps halfway across vector space in a single hop toward Query Q.' },
+      { node: 'N4',  layer: 1, from: { node: 'N4', layer: 2 }, drop: true, status: 'Drop Down: N4 (L2 → L1)', explain: 'No Layer 2 neighbor beats N4 in distance to Q, so search drops to Layer 1.' },
+      { node: 'N7',  layer: 1, from: { node: 'N4', layer: 1 }, status: 'L1 Regional Hop: N4 → N7', explain: 'Follows regional links on Layer 1 to jump closer to Q at N7.' },
+      { node: 'N7',  layer: 0, from: { node: 'N7', layer: 1 }, drop: true, status: 'Drop Down: N7 (L1 → L0)', explain: 'N7 is the Layer 1 local minimum; search drops to Layer 0 (which stores all vectors).' },
+      { node: 'N10', layer: 0, from: { node: 'N7', layer: 0 }, status: 'Found Nearest Neighbor: N10!', explain: 'One local hop on Layer 0 lands on N10—exact nearest neighbor after visiting only 4 of 12 nodes!' }
+    ];
+    let hStep = hTrace.length - 1, hInspect = null, hTimer = null;
+    const svgEl = (tag, a = {}) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k,v] of Object.entries(a)) e.setAttribute(k, v); return e; };
+
+    function renderHnsw() {
+      const eG = document.getElementById('hnsw-edges'), dG = document.getElementById('hnsw-drops'), pG = document.getElementById('hnsw-path'), nG = document.getElementById('hnsw-nodes');
+      eG.innerHTML = dG.innerHTML = pG.innerHTML = nG.innerHTML = '';
+
+      for (const [id, n] of Object.entries(hNodes)) {
+        if (n.maxL > 0) {
+          const top = project(n.u, n.v, n.maxL), bot = project(n.u, n.v, 0);
+          dG.appendChild(svgEl('line', { x1: top.x, y1: top.y, x2: bot.x, y2: bot.y, stroke: 'var(--border)', 'stroke-width': 1, 'stroke-dasharray': '2 3', opacity: 0.55 }));
+        }
+      }
+      const layers = [{ l: 2, k: 'l2', c: 'var(--chart-1)' }, { l: 1, k: 'l1', c: 'var(--chart-2)' }, { l: 0, k: 'l0', c: 'var(--chart-3)' }];
+      for (const { l, k } of layers) {
+        const seen = new Set();
+        for (const [id, n] of Object.entries(hNodes)) {
+          if (n.maxL < l) continue;
+          const p1 = project(n.u, n.v, l);
+          for (const nb of n[k]) {
+            const pair = [id, nb].sort().join('-');
+            if (seen.has(pair)) continue; seen.add(pair);
+            const p2 = project(hNodes[nb].u, hNodes[nb].v, l);
+            eG.appendChild(svgEl('line', { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, stroke: 'var(--muted-foreground)', 'stroke-width': 1.1, opacity: 0.32 }));
+          }
+        }
+      }
+
+      const visited = new Set();
+      for (let i = 0; i <= hStep; i++) {
+        const s = hTrace[i]; visited.add(`${s.node}-${s.layer}`);
+        if (s.from) {
+          const a = project(hNodes[s.from.node].u, hNodes[s.from.node].v, s.from.layer);
+          const b = project(hNodes[s.node].u, hNodes[s.node].v, s.layer);
+          const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+          pG.appendChild(svgEl('line', { x1: a.x, y1: a.y, x2: b.x - (dx/len)*9, y2: b.y - (dy/len)*9, stroke: 'var(--primary)', 'stroke-width': s.drop ? 2 : 2.5, 'stroke-dasharray': s.drop ? '4 3' : 'none', 'marker-end': 'url(#hnsw-arr)' }));
+        }
+      }
+      if (hStep === hTrace.length - 1) {
+        const n10 = project(hNodes.N10.u, hNodes.N10.v, 0);
+        pG.appendChild(svgEl('line', { x1: n10.x, y1: n10.y, x2: hQueryPos.x, y2: hQueryPos.y, stroke: 'var(--success)', 'stroke-width': 2, 'stroke-dasharray': '3 2' }));
+      }
+
+      const cur = hTrace[hStep];
+      const shownNode = hInspect || cur.node;
+      for (const { l, c } of layers) {
+        for (const [id, n] of Object.entries(hNodes)) {
+          if (n.maxL < l) continue;
+          const p = project(n.u, n.v, l);
+          const isCur = cur.node === id && cur.layer === l;
+          const isVis = visited.has(`${id}-${l}`);
+          const isSel = shownNode === id;
+          if (isCur || isSel) nG.appendChild(svgEl('circle', { cx: p.x, cy: p.y, r: 10.5, fill: 'var(--primary)', 'fill-opacity': isCur ? 0.24 : 0.14 }));
+          const dot = svgEl('circle', { cx: p.x, cy: p.y, r: isCur ? 6.5 : isVis ? 5.5 : 4.5, fill: isCur ? 'var(--primary)' : isVis ? c : 'var(--muted-foreground)', 'fill-opacity': isCur || isVis ? 1 : 0.45, stroke: 'var(--background)', 'stroke-width': 1.5, style: 'cursor:pointer;' });
+          dot.addEventListener('click', () => { hInspect = id; renderHnsw(); });
+          nG.appendChild(dot);
+          if (isCur || isVis || isSel || (l === 2 && id === 'N9')) {
+            const t = svgEl('text', { x: p.x, y: p.y - 9, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': isCur ? '700' : '500', 'font-family': 'ui-monospace, SFMono-Regular, Menlo, monospace', fill: isCur ? 'var(--primary)' : 'var(--foreground)' });
+            t.textContent = id; nG.appendChild(t);
+          }
+        }
+      }
+      nG.appendChild(svgEl('circle', { cx: hQueryPos.x, cy: hQueryPos.y, r: 8, fill: 'var(--warning)', stroke: 'var(--background)', 'stroke-width': 1.8 }));
+      const qt = svgEl('text', { x: hQueryPos.x, y: hQueryPos.y + 4, 'text-anchor': 'middle', 'font-size': '12', 'font-weight': '700', fill: 'var(--background)' });
+      qt.textContent = 'Q'; nG.appendChild(qt);
+
+      const nd = hNodes[shownNode];
+      document.getElementById('hnsw-status').textContent = `Step ${hStep + 1}/${hTrace.length} · ${cur.status}`;
+      document.getElementById('hnsw-badge').textContent = shownNode;
+      document.getElementById('hnsw-vec').textContent = nd.vec;
+      document.getElementById('hnsw-l2').textContent = nd.l2.length ? `[${nd.l2.join(', ')}]` : '—';
+      document.getElementById('hnsw-l1').textContent = nd.l1.length ? `[${nd.l1.join(', ')}]` : '—';
+      document.getElementById('hnsw-l0').textContent = `[${nd.l0.join(', ')}]`;
+      document.getElementById('hnsw-explain').textContent = hInspect ? `Inspecting stored record for ${shownNode} (max layer L${nd.maxL}).` : cur.explain;
+    }
+    const stopHnsw = () => { if (hTimer) { clearInterval(hTimer); hTimer = null; } };
+    document.getElementById('hnsw-play').addEventListener('click', () => {
+      stopHnsw(); hInspect = null; hStep = 0; renderHnsw();
+      hTimer = setInterval(() => { if (hStep < hTrace.length - 1) { hStep++; renderHnsw(); } else stopHnsw(); }, 950);
+    });
+    document.getElementById('hnsw-step').addEventListener('click', () => { stopHnsw(); hInspect = null; hStep = (hStep + 1) % hTrace.length; renderHnsw(); });
+    document.getElementById('hnsw-reset').addEventListener('click', () => { stopHnsw(); hInspect = null; hStep = 0; renderHnsw(); });
+    renderHnsw();
+
+    // ---------- SLIDE 5: PQ ----------
+    const pqStoreBtn = document.getElementById('pq-btn-store'), pqSearchBtn = document.getElementById('pq-btn-search');
+    const pqSvgStore = document.getElementById('pq-svg-store'), pqSvgSearch = document.getElementById('pq-svg-search');
+    function setPqMode(mode) {
+      const isStore = mode === 'store';
+      pqSvgStore.classList.toggle('hidden', !isStore);
+      pqSvgSearch.classList.toggle('hidden', isStore);
+      const act = 'px-3 py-1 rounded border font-medium transition-colors bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]';
+      const idle = 'px-3 py-1 rounded border font-medium transition-colors bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]';
+      pqStoreBtn.className = isStore ? act : idle;
+      pqSearchBtn.className = !isStore ? act : idle;
+      document.getElementById('pq-caption').textContent = isStore ? 'Index time: float32 slices → 1-byte codebook IDs' : 'Query time: 4 table lookups + 3 adds per vector';
+    }
+    pqStoreBtn.addEventListener('click', () => setPqMode('store'));
+    pqSearchBtn.addEventListener('click', () => setPqMode('search'));
+    setPqMode('store');
+
+    // ---------- SLIDE 6: TIERS ----------
+    const tierCfg = {
+      small:  { sum:'1536-dim · All-in-RAM', rT:'Flat or HNSW (Full float32)', rD:'Every full-precision vector plus graph links easily fits in memory. Queries resolve directly without touching disk.', rO:'Exact Top-10', sA:false, sB:'Bypassed', sT:'Cold Backup / WAL Only', sD:'Disk only stores snapshots & WAL for durability; zero disk reads happen during query serving.', sO:'Top-10 (from RAM)', ram:'~0.7 GB', ramP:14, lat:'~1.5 ms', latP:18, rec:'99.5%', recP:99 },
+      medium: { sum:'1536-dim · Two-Stage Rerank', rT:'HNSW + PQ / Int8 Codes', rD:'Graph edges and compressed 96-byte PQ codes live in RAM. Fast ADC lookup narrows 10M vectors down to 100 candidates.', rO:'Top-100 IDs', sA:true, sB:'~1 ms NVMe', sT:'Exact Float32 Reranking + Metadata', sD:'Reads full 6 KB float32 vectors from SSD ONLY for the 100 candidates, computes exact cosine scores, and re-sorts.', sO:'Exact Top-10', ram:'~3.2 GB', ramP:42, lat:'~4.5 ms', latP:45, rec:'97.5%', recP:97 },
+      large:  { sum:'1536-dim · Disk-Native Graph', rT:'PQ Codes + Entry Routing', rD:'Only compact PQ codes (or IVF centroids) stay in RAM to guide search. Storing full HNSW + floats in RAM would cost >7 TB!', rO:'Beam Search', sA:true, sB:'Co-located IO', sT:'DiskANN / Vamana Graph + Full Vectors', sD:'Each SSD page co-locates a full float32 vector with its neighbor list so one NVMe read advances the graph walk & reranks.', sO:'Exact Top-10', ram:'~96 GB', ramP:88, lat:'~9.0 ms', latP:78, rec:'95.0%', recP:95 }
+    };
+    const scaleBtns = Array.from(document.querySelectorAll('.scale-btn'));
+    function setTier(k) {
+      const c = tierCfg[k];
+      scaleBtns.forEach(b => {
+        const act = b.dataset.scale === k;
+        b.className = act ? 'scale-btn px-2.5 py-1 rounded border font-medium bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'scale-btn px-2.5 py-1 rounded border font-medium bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]';
+      });
+      document.getElementById('tier-summary').textContent = c.sum;
+      document.getElementById('ram-title').textContent = c.rT;
+      document.getElementById('ram-desc').textContent = c.rD;
+      document.getElementById('ram-out').textContent = c.rO;
+      const sc = document.getElementById('ssd-card'), sb = document.getElementById('ssd-badge'), st = document.getElementById('ssd-title');
+      if (c.sA) {
+        sc.className = 'sm:col-span-6 rounded-lg border-2 border-[var(--chart-2)] bg-[var(--background)] p-3.5 flex flex-col justify-between gap-2 transition-opacity opacity-100';
+        sb.className = 'font-mono px-1.5 py-0.5 rounded font-semibold text-[var(--primary-foreground)]'; sb.style.background = 'var(--chart-2)'; st.style.color = 'var(--chart-2)';
+      } else {
+        sc.className = 'sm:col-span-6 rounded-lg border border-dashed border-[var(--card-border)] bg-[var(--background)] p-3.5 flex flex-col justify-between gap-2 transition-opacity opacity-60';
+        sb.className = 'font-mono px-1.5 py-0.5 rounded bg-[var(--border)] text-[var(--muted-foreground)]'; sb.style.background = ''; st.style.color = 'var(--muted-foreground)';
+      }
+      sb.textContent = c.sB; st.textContent = c.sT;
+      document.getElementById('ssd-desc').textContent = c.sD; document.getElementById('ssd-out').textContent = c.sO;
+      document.getElementById('m-ram').textContent = c.ram; document.getElementById('bar-ram').style.width = c.ramP + '%';
+      document.getElementById('m-lat').textContent = c.lat; document.getElementById('bar-lat').style.width = c.latP + '%';
+      document.getElementById('m-rec').textContent = c.rec; document.getElementById('bar-rec').style.width = c.recP + '%';
+    }
+    scaleBtns.forEach(b => b.addEventListener('click', () => setTier(b.dataset.scale)));
+    setTier('medium');
+
+    // ---------- LINKEDIN COPY & SHARE ----------
+    const captionEl = document.getElementById('li-caption');
+    const shareBtn = document.getElementById('btn-share-li');
+    function syncShareLink() {
+      shareBtn.href = 'https://www.linkedin.com/feed/?shareActive=true&text=' + encodeURIComponent(captionEl.value);
+    }
+    captionEl.addEventListener('input', syncShareLink);
+    syncShareLink();
+
+    document.getElementById('btn-copy-post').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(captionEl.value);
+        document.getElementById('copy-feedback').textContent = '✓ LinkedIn post caption copied to clipboard!';
+        setTimeout(() => { document.getElementById('copy-feedback').textContent = ''; }, 3000);
+      } catch {
+        captionEl.select();
+        document.execCommand('copy');
+        document.getElementById('copy-feedback').textContent = '✓ Selected and copied caption!';
+      }
+    });
+
+    const btnTheme = document.getElementById('btn-theme');
+    btnTheme.addEventListener('click', () => {
+      const root = document.documentElement;
+      const toDark = !root.classList.contains('dark');
+      root.classList.toggle('dark', toDark);
+      root.classList.toggle('light', !toDark);
+      btnTheme.textContent = toDark ? 'Light Mode' : 'Dark Mode';
+      window.dispatchEvent(new Event('themechange'));
+    });
+
+    window.addEventListener('resize', drawIvf);
+    window.addEventListener('themechange', drawIvf);
+    setMainTab('deck');
+    goSlide(0);
+  </script>
+</body>
+</html>
